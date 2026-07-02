@@ -1,0 +1,129 @@
+// ORBITENV — Prisma schema
+// Real DevOps. Real Infrastructure. Zero Cost.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String         @id @default(uuid())
+  email        String         @unique
+  username     String         @unique
+  displayName  String?
+  bio          String?
+  passwordHash String
+  avatar       String?
+  country      String?
+  plan         String         @default("free") // free | pro | team
+  xp           Int            @default(0)
+  level        Int            @default(1)
+  loginStreak  Int            @default(0)
+  lastLoginAt  DateTime?
+  createdAt    DateTime       @default(now())
+
+  environments  Environment[]
+  completions   Completion[]
+  badges        UserBadge[]
+  vaultItems    VaultItem[]
+  notifications Notification[]
+
+  @@index([xp])
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type      String // env_expiring | badge_earned | level_up | leaderboard | system
+  title     String
+  body      String
+  data      Json?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, read, createdAt])
+}
+
+model Environment {
+  id          String    @id @default(uuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name        String
+  type        String // "docker" | "compose" | "kubernetes"
+  image       String?
+  config      Json? // compose YAML or k8s manifest stored as JSON
+  containerId String? // dockerode container ID
+  status      String    @default("provisioning") // provisioning | running | destroying | destroyed
+  ttlSeconds  Int
+  expiresAt   DateTime
+  createdAt   DateTime  @default(now())
+  destroyedAt DateTime?
+
+  @@index([userId, status])
+}
+
+model Challenge {
+  id          String       @id @default(uuid())
+  slug        String       @unique
+  title       String
+  description String
+  difficulty  String // beginner | intermediate | advanced
+  category    String // docker | kubernetes | compose | cicd | security
+  xpReward    Int
+  estimateMin Int
+  checks      Json // array of validation check objects
+  starterEnv  Json? // env config auto-provisioned for the challenge
+  hints       Json? // ordered array of hint strings
+  objectives  Json? // learning objectives
+  completions Completion[]
+}
+
+model Completion {
+  id           String    @id @default(uuid())
+  userId       String
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeId  String
+  challenge    Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  completedAt  DateTime  @default(now())
+  timeTakenSec Int
+
+  @@unique([userId, challengeId])
+}
+
+model Badge {
+  id          String      @id @default(uuid())
+  name        String      @unique
+  description String
+  icon        String
+  condition   Json // { type, threshold, ... }
+  userBadges  UserBadge[]
+}
+
+model UserBadge {
+  id       String   @id @default(uuid())
+  userId   String
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  badgeId  String
+  badge    Badge    @relation(fields: [badgeId], references: [id], onDelete: Cascade)
+  earnedAt DateTime @default(now())
+
+  @@unique([userId, badgeId])
+}
+
+model VaultItem {
+  id        String   @id @default(uuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String
+  type      String
+  config    Json
+  tags      String[] @default([])
+  isPublic  Boolean  @default(false)
+  rating    Int      @default(0)
+  createdAt DateTime @default(now())
+}
